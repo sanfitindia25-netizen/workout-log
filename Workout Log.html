@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Workout Log</title>
+<meta name="claude:search" content="Personal workout log for a six-day split: upper, lower, push, pull, legs and rest days. Set daily weight and rep targets, log each set, mark failed sets with notes, and review history. Mobile-friendly.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap">
+<style>
+:root{--paper:#f2efe8;--card:#fbfaf6;--ink:#1d1d1b;--muted:#77756c;--line:#d9d4c7;--done:#2f6b4f;--fail:#b3261e;--inp:#ffffff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#151513;--card:#1f1f1c;--ink:#ece8df;--muted:#97948a;--line:#3a3934;--done:#6fbf96;--fail:#f08a80;--inp:#151513;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#151513;--card:#1f1f1c;--ink:#ece8df;--muted:#97948a;--line:#3a3934;--done:#6fbf96;--fail:#f08a80;--inp:#151513;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.45 Barlow,system-ui,sans-serif}
+.wrap{max-width:620px;margin:0 auto;padding:14px}
+h1{font-size:28px;font-weight:700;margin:4px 0 10px}
+nav{display:flex;gap:8px;border-bottom:2px solid var(--ink);padding-bottom:8px}
+button,input{font:inherit;color:var(--ink)}
+button{background:none;border:1px solid var(--line);border-radius:6px;padding:7px 11px;cursor:pointer}
+nav button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+input{background:var(--inp);border:1px solid var(--line);border-radius:6px;padding:7px;width:74px}
+input.wide{width:100%}
+h2{font-size:22px;font-weight:700;margin:18px 0 0}
+.sub,.muted{color:var(--muted);font-size:14px}
+.bar{display:flex;gap:8px;align-items:center;margin-top:12px}
+.ex{border-top:1px solid var(--line);padding:14px 0}
+.top,.row,.tg{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.top b{font-size:18px}
+.tg{margin:8px 0;font-size:14px}
+.tg input{width:64px}
+.set{display:flex;gap:6px;align-items:center;margin:6px 0;padding:5px;border-radius:6px;border-left:3px solid transparent}
+.set .n{width:18px;color:var(--muted);font-size:14px}
+.set.ok{border-left-color:var(--done)}
+.set.fail{border-left-color:var(--fail);background:rgba(179,38,30,.08)}
+.set button{padding:6px 9px}
+.pass{color:var(--done)}
+.miss{color:var(--fail)}
+.del{color:var(--muted)}
+.row{margin-top:6px}
+.note{margin-top:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;cursor:pointer}
+.fail-t{color:var(--fail)}
+.stat{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+.hl{font-size:15px;margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Workout Log</h1><nav id="tabs"></nav></header>
+  <main id="app"></main>
+</div>
+<script>
+const PLAN={
+ 1:{n:"Upper Body",s:"Chest · Back · Shoulders · Arms",e:[["Incline Barbell Press",3,"6–8"],["Chest Supported Row",3,"8–10"],["Flat Dumbbell Press",3,"8–12"],["Lat Pulldown",3,"10–12"],["Cable Lateral Raise",3,"12–15"],["Biceps Curl",2,"10–12"],["Triceps Pushdown",2,"10–12"]]},
+ 2:{n:"Lower Body",s:"Quads · Hamstrings · Glutes · Calves",e:[["Barbell Squat",3,"6–8"],["Romanian Deadlift",3,"8–10"],["Leg Press",3,"10–12"],["Seated Leg Curl",3,"10–12"],["Leg Extension",2,"12–15"],["Standing Calf Raise",3,"12–15"]]},
+ 4:{n:"Push",s:"Chest · Shoulders · Triceps",e:[["Incline Smith Machine Press",3,"6–10"],["Flat Dumbbell Press",3,"8–12"],["Cable Fly",2,"12–15"],["Seated Shoulder Press",2,"8–10"],["Cable Lateral Raise",3,"12–15"],["Overhead Triceps Extension",3,"10–12"],["Triceps Pushdown",2,"12–15"]]},
+ 5:{n:"Pull",s:"Back · Rear Delts · Biceps",e:[["Pull-ups / Lat Pulldown",3,"8–10"],["Barbell Row",3,"8–10"],["Seated Cable Row",3,"10–12"],["Straight Arm Pulldown",2,"12–15"],["Reverse Pec Deck",3,"12–15"],["EZ Bar Curl",3,"8–12"],["Hammer Curl",2,"10–12"]]},
+ 6:{n:"Legs",s:"Quads · Glutes · Hamstrings · Calves",e:[["Hack Squat",3,"8–10"],["Bulgarian Split Squat",3,"10 each leg"],["Hip Thrust",3,"8–12"],["Lying Leg Curl",3,"10–12"],["Leg Extension",2,"12–15"],["Seated Calf Raise",3,"12–15"]]}
+};
+const DN=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const KEY="workout-log-v1";
+
+let db={log:{}};
+try{db=JSON.parse(localStorage.getItem(KEY))||{log:{}}}catch(e){}
+if(!db.log)db.log={};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const today=()=>ymd(new Date());
+const dayOf=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d).getDay()};
+const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let date=today(),tab="w";
+const sess=()=>db.log[date]||{tg:{},note:{},ex:{}};
+const W=()=>db.log[date]||(db.log[date]={tg:{},note:{},ex:{}});
+const cur=()=>PLAN[dayOf(date)];
+const name=i=>cur().e[i][0];
+const list=i=>{const s=W(),n=name(i);return s.ex[n]||(s.ex[n]=[])};
+
+function setF(i,j,k,v){list(i)[j][k]=v;save()}
+function mark(i,j,st){const L=list(i);L[j].st=L[j].st===st?"":st;save();render()}
+function addSet(i){const L=list(i),p=L[L.length-1]||{};L.push({w:p.w||"",r:p.r||"",st:""});save();render()}
+function delSet(i,j){list(i).splice(j,1);save();render()}
+function setTg(i,k,v){const s=W(),n=name(i);s.tg[n]={...(s.tg[n]||{}),[k]:v};save()}
+function setNote(i,v){W().note[name(i)]=v;save()}
+
+function wv(){
+ const dw=dayOf(date),p=PLAN[dw],s=sess();
+ let h=`<div class="bar"><input type="date" value="${date}" onchange="go(this.value)"><button onclick="go(today())">Today</button></div>`;
+ if(!p)return h+`<h2>${DN[dw]} · Rest</h2><p class="sub">Recovery day. Sleep and eat well.</p>`;
+ h+=`<h2>${DN[dw]} · ${p.n}</h2><p class="sub">${p.s}</p>`;
+ p.e.forEach(([n,k,rg],i)=>{
+   const t=s.tg[n]||{},L=s.ex[n]||[],ok=L.filter(x=>x.st==="ok").length,bad=L.filter(x=>x.st==="fail").length;
+   h+=`<div class="ex">
+     <div class="top"><b>${esc(n)}</b><span class="muted">${k} × ${rg}</span></div>
+     <div class="tg"><span>Target</span><span><input type="number" inputmode="decimal" placeholder="kg" value="${esc(t.w)}" onchange="setTg(${i},'w',this.value)"> kg × <input type="number" inputmode="numeric" placeholder="reps" value="${esc(t.r)}" onchange="setTg(${i},'r',this.value)"> reps</span></div>
+     ${L.map((x,j)=>`<div class="set ${x.st||""}"><span class="n">${j+1}</span><input type="number" inputmode="decimal" placeholder="kg" value="${esc(x.w)}" onchange="setF(${i},${j},'w',this.value)"><input type="number" inputmode="numeric" placeholder="reps" value="${esc(x.r)}" onchange="setF(${i},${j},'r',this.value)"><button class="pass" title="Done" onclick="mark(${i},${j},'ok')">✓</button><button class="miss" title="Failed" onclick="mark(${i},${j},'fail')">✗</button><button class="del" title="Remove" onclick="delSet(${i},${j})">🗑</button></div>`).join("")}
+     <div class="row"><button onclick="addSet(${i})">+ Set</button><span class="muted">${ok} done · <span class="${bad?"fail-t":""}">${bad} failed</span></span></div>
+     <input class="wide note" placeholder="Failure note (why it failed, form, fatigue…)" value="${esc(s.note[n])}" onchange="setNote(${i},this.value)">
+   </div>`;
+ });
+ return h;
+}
+
+function hv(){
+ const ds=Object.keys(db.log).sort().reverse(),st={};
+ ds.forEach(d=>Object.entries(db.log[d].ex||{}).forEach(([n,L])=>{
+   if(!L.length)return;
+   const o=st[n]||(st[n]={s:0,f:0});o.s++;o.f+=L.filter(x=>x.st==="fail").length;
+ }));
+ const names=Object.keys(st);
+ let h=`<h2>Failures by exercise</h2>`+(names.length
+   ?names.map(n=>`<div class="stat"><span>${esc(n)}</span><span class="muted">${st[n].s} sessions · <b class="${st[n].f?"fail-t":""}">${st[n].f} failed sets</b></span></div>`).join("")
+   :`<p class="muted">Nothing logged yet.</p>`);
+ h+=`<h2>Sessions</h2>`;
+ ds.forEach(d=>{
+   const s=db.log[d];
+   h+=`<div class="card" onclick="go('${d}',1)"><div class="top"><b>${d} · ${DN[dayOf(d)]}</b><span class="muted">Open</span></div>`;
+   Object.entries(s.ex||{}).forEach(([n,L])=>{
+     if(!L.length)return;
+     h+=`<div class="hl"><b>${esc(n)}</b>: ${L.map(x=>`${esc(x.w)||"–"} kg × ${esc(x.r)||"–"}${x.st==="ok"?" ✓":x.st==="fail"?" <span class='fail-t'>✗</span>":""}`).join(", ")}</div>`;
+   });
+   Object.entries(s.note||{}).forEach(([n,t])=>{if(t)h+=`<div class="muted">${esc(n)}: ${esc(t)}</div>`});
+   h+=`</div>`;
+ });
+ return h;
+}
+
+function render(){
+ $("tabs").innerHTML=`<button class="${tab==="w"?"on":""}" onclick="tab='w';render()">Workout</button><button class="${tab==="h"?"on":""}" onclick="tab='h';render()">History</button>`;
+ $("app").innerHTML=tab==="w"?wv():hv();
+}
+function go(d,toW){date=d||today();if(toW)tab="w";render()}
+render();
+</script>
+</body>
+</html>
